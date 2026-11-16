@@ -743,7 +743,7 @@
         return put(['Using ' + lines.join('\n').length + ' bytes'].concat(lines));
       case 'ip': {
         var s = p.kw(K(st).showIp);
-        if (s === 'route') { p.end(); record(st, 'ip route'); return put(renderRoute(cfg)); }
+        if (s === 'route') { p.end(); record(st, 'ip route'); return put(renderRoute(cfg, st.icqa)); }
         if (s === 'interface') {
           if (p.optKw(['brief'])) { p.end(); record(st, 'ip interface brief'); return put(renderBrief(cfg)); }
           var one = p.done() ? null : iface(st, p); p.end(); record(st, 'ip interface');
@@ -844,7 +844,14 @@
     return c;
   }
 
-  function renderRoute(cfg) {
+  // 기본 경로 후보(*)와 Gateway of last resort
+  //  - 두 방식 공통: ip default-network로 지정한 네트워크로 가는 정적 경로
+  //  - Packet Tracer 방식만: 0.0.0.0/0 정적 경로(실제 IOS·Router-PT와 같게 S*, 다음 홉이 게이트웨이,
+  //    인터페이스로 지정하면 게이트웨이는 0.0.0.0). IOS 12.2처럼 표의 맨 아래에 둔다.
+  //    0.0.0.0/0과 default-network 경로가 함께 있으면 0.0.0.0/0을 게이트웨이로 고른다(미실측).
+  //  - 시험 방식은 협회 연습 프로그램이 정적 경로를 표에 어떻게 보이는지 확인하지 못해(2026-11-15 대조 기록
+  //    「아직 확인하지 못한 것」) 기존 표시를 유지한다.
+  function renderRoute(cfg, icqa) {
     var L = [
       'Codes: C - connected, S - static, I - IGRP, R - RIP, M - mobile, B - BGP',
       '       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area',
@@ -860,12 +867,17 @@
       if (cfg.ifs[r.hop]) return !cfg.ifs[r.hop].shut && !!cfg.ifs[r.hop].ip;
       return conn.some(function (c) { return sameNet(c.net, c.mask, r.hop); });
     });
+    function isDef(r) { return !icqa && r.net === '0.0.0.0' && r.mask === '0.0.0.0'; }
+    function isCand(r) { return cfg.defnets.indexOf(r.net) >= 0 || isDef(r); }
+    if (!icqa) stat = stat.filter(function (r) { return !isDef(r); }).concat(stat.filter(isDef));
     var gw = null;
     stat.forEach(function (r) { if (cfg.defnets.indexOf(r.net) >= 0) gw = r; });
-    L.push(gw ? 'Gateway of last resort is ' + gw.hop + ' to network ' + gw.net : 'Gateway of last resort is not set', '');
+    stat.forEach(function (r) { if (isDef(r)) gw = r; });
+    var gwHop = gw && (isDef(gw) && cfg.ifs[gw.hop] ? '0.0.0.0' : gw.hop);
+    L.push(gw ? 'Gateway of last resort is ' + gwHop + ' to network ' + gw.net : 'Gateway of last resort is not set', '');
     conn.forEach(function (c) { L.push('C    ' + c.net + '/' + c.len + ' is directly connected, ' + c.ifn); });
     stat.forEach(function (r) {
-      var tag = cfg.defnets.indexOf(r.net) >= 0 ? 'S*   ' : 'S    ';
+      var tag = isCand(r) ? 'S*   ' : 'S    ';
       L.push(tag + r.net + '/' + prefixLen(ip2n(r.mask)) + (cfg.ifs[r.hop] ? ' is directly connected, ' + r.hop : ' [1/0] via ' + r.hop));
     });
     L.push('');

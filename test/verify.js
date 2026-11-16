@@ -208,6 +208,17 @@ console.log('4. Packet Tracer 방식(Router-PT 확인 결과)');
   ok(s3.mode === 'config' && s3.cfg.routes.length === 1, '인터페이스 모드에서 ip route → 전역 모드');
   E.ctrlZ(s3);
   ok(s3.mode === 'priv', 'Ctrl+Z → 특권 모드');
+  // 기본 경로(ip route 0.0.0.0 0.0.0.0)는 실제 IOS·Router-PT처럼 후보(S*)이자 Gateway of last resort
+  const DEF = ['en', 'conf t', 'int s2/0', 'ip add 10.0.0.1 255.255.255.252', 'no sh', 'exit'];
+  o = one(DEF.concat(['ip route 0.0.0.0 0.0.0.0 10.0.0.2', 'ip route 172.16.0.0 255.255.0.0 10.0.0.2', 'end', 'sh ip ro']));
+  ok(o.indexOf('Gateway of last resort is 10.0.0.2 to network 0.0.0.0') >= 0, '기본 경로 → Gateway of last resort ' + JSON.stringify(o.filter(t => /Gateway/.test(t))));
+  ok(o.indexOf('S*   0.0.0.0/0 [1/0] via 10.0.0.2') >= 0 && o.indexOf('S    172.16.0.0/16 [1/0] via 10.0.0.2') >= 0, '기본 경로만 S*');
+  ok(o.indexOf('S*   0.0.0.0/0 [1/0] via 10.0.0.2') > o.indexOf('S    172.16.0.0/16 [1/0] via 10.0.0.2'), '기본 경로는 표 맨 아래(IOS 12.2)');
+  o = one(DEF.concat(['ip route 0.0.0.0 0.0.0.0 Serial2/0', 'end', 'sh ip ro']));
+  ok(o.indexOf('Gateway of last resort is 0.0.0.0 to network 0.0.0.0') >= 0 && o.indexOf('S*   0.0.0.0/0 is directly connected, Serial2/0') >= 0, '인터페이스 기본 경로 → 게이트웨이 0.0.0.0');
+  const s4 = E.create({});
+  o = texts(run(s4, DEF.concat(['ip route 0.0.0.0 0.0.0.0 10.0.0.2', 'end', 'sh ip ro'])));
+  ok(o.indexOf('Gateway of last resort is not set') >= 0 && o.indexOf('S    0.0.0.0/0 [1/0] via 10.0.0.2') >= 0, '시험 방식은 미확인이라 기존 표시 유지');
 })();
 
 console.log('5. 실전 세트 뽑기');
