@@ -875,11 +875,46 @@
     stat.forEach(function (r) { if (isDef(r)) gw = r; });
     var gwHop = gw && (isDef(gw) && cfg.ifs[gw.hop] ? '0.0.0.0' : gw.hop);
     L.push(gw ? 'Gateway of last resort is ' + gwHop + ' to network ' + gw.net : 'Gateway of last resort is not set', '');
-    conn.forEach(function (c) { L.push('C    ' + c.net + '/' + c.len + ' is directly connected, ' + c.ifn); });
-    stat.forEach(function (r) {
-      var tag = isCand(r) ? 'S*   ' : 'S    ';
-      L.push(tag + r.net + '/' + prefixLen(ip2n(r.mask)) + (cfg.ifs[r.hop] ? ' is directly connected, ' + r.hop : ' [1/0] via ' + r.hop));
-    });
+    if (icqa) {
+      conn.forEach(function (c) { L.push('C    ' + c.net + '/' + c.len + ' is directly connected, ' + c.ifn); });
+      stat.forEach(function (r) {
+        var tag = isCand(r) ? 'S*   ' : 'S    ';
+        L.push(tag + r.net + '/' + prefixLen(ip2n(r.mask)) + (cfg.ifs[r.hop] ? ' is directly connected, ' + r.hop : ' [1/0] via ' + r.hop));
+      });
+    } else {
+      // Packet Tracer 방식(2026-11-28): 실제 IOS 12.2(Router-PT)처럼 목적지 주소 순서로 나열하고,
+      // 클래스 경계보다 길게 나눈 네트워크는 「a.b.c.d/n is subnetted, N subnets」 머리 줄 아래에 마스크 없이 들여 쓴다.
+      // 같은 주 네트워크에 마스크가 둘 이상이면 「is variably subnetted, N subnets, M masks」와 함께 마스크를 붙인다.
+      // 기본 경로(0.0.0.0/0)는 기존처럼 표 맨 아래에 둔다.
+      function padr(s, n) { s = String(s); while (s.length < n) s += ' '; return s; }
+      function classLen(n) { var a = n >>> 24; return a < 128 ? 8 : (a < 192 ? 16 : 24); }
+      var ents = [], defs = [];
+      conn.forEach(function (c) { ents.push({ code: 'C', n: ip2n(c.net) >>> 0, len: c.len, tail: ' is directly connected, ' + c.ifn }); });
+      stat.forEach(function (r) {
+        var e = { code: isCand(r) ? 'S*' : 'S', n: ip2n(r.net) >>> 0, len: prefixLen(ip2n(r.mask)),
+          tail: cfg.ifs[r.hop] ? ' is directly connected, ' + r.hop : ' [1/0] via ' + r.hop };
+        (isDef(r) ? defs : ents).push(e);
+      });
+      ents.forEach(function (e) {
+        var cl = classLen(e.n);
+        e.maj = e.len > cl ? (e.n & ((0xFFFFFFFF << (32 - cl)) >>> 0)) >>> 0 : null;
+        e.cl = cl;
+      });
+      ents.sort(function (a, b) { return (a.n - b.n) || (a.len - b.len); });
+      var shown = {};
+      ents.forEach(function (e) {
+        if (e.maj === null) { L.push(padr(e.code, 5) + n2ip(e.n) + '/' + e.len + e.tail); return; }
+        if (shown[e.maj]) return;
+        shown[e.maj] = true;
+        var sub = ents.filter(function (x) { return x.maj === e.maj; });
+        var lens = [];
+        sub.forEach(function (x) { if (lens.indexOf(x.len) < 0) lens.push(x.len); });
+        if (lens.length === 1) L.push('     ' + n2ip(e.maj) + '/' + lens[0] + ' is subnetted, ' + sub.length + ' subnets');
+        else L.push('     ' + n2ip(e.maj) + '/' + e.cl + ' is variably subnetted, ' + sub.length + ' subnets, ' + lens.length + ' masks');
+        sub.forEach(function (x) { L.push(padr(x.code, 8) + n2ip(x.n) + (lens.length === 1 ? '' : '/' + x.len) + x.tail); });
+      });
+      defs.forEach(function (e) { L.push(padr(e.code, 5) + n2ip(e.n) + '/' + e.len + e.tail); });
+    }
     L.push('');
     return L;
   }

@@ -219,6 +219,15 @@ console.log('4. Packet Tracer 방식(Router-PT 확인 결과)');
   const s4 = E.create({});
   o = texts(run(s4, DEF.concat(['ip route 0.0.0.0 0.0.0.0 10.0.0.2', 'end', 'sh ip ro'])));
   ok(o.indexOf('Gateway of last resort is not set') >= 0 && o.indexOf('S    0.0.0.0/0 [1/0] via 10.0.0.2') >= 0, '시험 방식은 미확인이라 기존 표시 유지');
+  // Packet Tracer 방식 라우팅 표: 목적지 주소 순서, 클래스 경계보다 긴 서브넷은 「is subnetted」 머리 줄 아래 마스크 없이(실제 IOS 12.2, 2026-11-28)
+  o = one(['en', 'conf t', 'int fa0/0', 'ip add 192.168.10.1 255.255.255.0', 'no sh', 'int s2/0', 'ip add 10.0.0.1 255.255.255.252', 'no sh', 'exit', 'ip route 172.16.0.0 255.255.0.0 10.0.0.2', 'end', 'sh ip ro']);
+  const iSub = o.indexOf('     10.0.0.0/30 is subnetted, 1 subnets'), iC10 = o.indexOf('C       10.0.0.0 is directly connected, Serial2/0');
+  const iS = o.indexOf('S    172.16.0.0/16 [1/0] via 10.0.0.2'), iC192 = o.indexOf('C    192.168.10.0/24 is directly connected, FastEthernet0/0');
+  ok(iSub >= 0 && iC10 === iSub + 1 && iS > iC10 && iC192 > iS, 'Packet Tracer 방식: 주소 순서·subnetted 머리 줄 ' + JSON.stringify(o.filter(t => /^(C|S| {5})/.test(t))));
+  o = one(['en', 'conf t', 'int fa0/0', 'ip add 192.168.10.1 255.255.255.192', 'no sh', 'int fa1/0', 'ip add 192.168.10.65 255.255.255.192', 'no sh', 'end', 'sh ip ro']);
+  ok(o.indexOf('     192.168.10.0/26 is subnetted, 2 subnets') >= 0 && o.indexOf('C       192.168.10.64 is directly connected, FastEthernet1/0') >= 0, 'Packet Tracer 방식: /26 두 개');
+  o = one(['en', 'conf t', 'int fa0/0', 'ip add 10.1.1.1 255.255.255.0', 'no sh', 'int s2/0', 'ip add 10.0.0.1 255.255.255.252', 'no sh', 'end', 'sh ip ro']);
+  ok(o.indexOf('     10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks') >= 0 && o.indexOf('C       10.0.0.0/30 is directly connected, Serial2/0') >= 0, 'Packet Tracer 방식: 마스크가 다르면 variably subnetted');
 })();
 
 console.log('5. 실전 세트 뽑기');
