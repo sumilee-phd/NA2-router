@@ -1,7 +1,7 @@
 /* 라우터 연습 과제
  * 출제 유형(show 확인 후 저장, 모드 전환, 인터페이스 주소·활성화, secondary, 정적 라우팅,
  * ip default-network, DHCP, 비밀번호, 기타)에 맞춰 새로 만든 과제다.
- * 약어는 협회 실기 연습 프로그램에서 받는 것만 쓴다(2026-11-15 확인).
+ * 약어는 협회 실기 연습 프로그램에서 받는 것만 쓴다(2026-11-15 확인, CDP는 2026-12-07 확인).
  * 주소·이름은 모두 연습용으로 새로 정했다. 기출 지문과 수치는 쓰지 않는다.
  */
 (function (root, factory) {
@@ -38,6 +38,7 @@
   function chkSnmp(name, mode) { return { label: 'SNMP 커뮤니티 ' + name + ' ' + mode, test: function (c) { return c.snmp.some(function (x) { return x.name === name && x.mode === mode; }); } }; }
   function chkDomain(d) { return { label: '도메인 이름 ' + d, test: function (c) { return c.domain === d; } }; }
   function chkHost(h) { return { label: '호스트 이름 ' + h, test: function (c) { return c.hostname === h; } }; }
+  var chkCdpOff = { label: '장비 전체 CDP 비활성화(no cdp run)', test: function (c) { return c.cdpOff === true; } };
   function chkShow(key, cmd) { return { label: cmd + ' 실행', show: key }; }
   var chkPriv = { label: '관리자 모드(#) 전환', state: function (st) { return st.everPriv; } };
 
@@ -57,7 +58,7 @@
     { id: 'defnet', name: '기본 네트워크', note: 'ip default-network 뒤에 네트워크 주소만 씁니다. 마스크가 없습니다.' },
     { id: 'dhcp', name: 'DHCP 풀', note: 'ip dhcp pool 이름으로 들어가 network와 dns-server를 입력합니다. 협회 연습 프로그램은 default-router를 「% Unrecognized command」로 거부합니다(2026-11-15 확인).' },
     { id: 'pw', name: '비밀번호', note: 'line으로 들어가 password와 login을 입력합니다. 비밀번호는 지시대로 대문자로 씁니다.' },
-    { id: 'etc', name: '기타 설정', note: '설명(description), SNMP 커뮤니티, 도메인 이름, 호스트 이름' }
+    { id: 'etc', name: '기타 설정', note: '설명(description), SNMP 커뮤니티, 도메인 이름, 호스트 이름, CDP 비활성화' }
   ];
 
   var TASKS = [
@@ -252,6 +253,12 @@
       q: 'Router1의 호스트 이름을 BRANCH1로 바꾼 뒤 저장하십시오.',
       steps: [EN, CT, S('hostname BRANCH1', 'host BRANCH1', '입력하는 즉시 프롬프트 이름이 바뀝니다.')].concat(SAVE),
       checks: [chkHost('BRANCH1')]
+    },
+    {
+      id: 'etc-cdp', cat: 'etc', title: 'CDP 비활성화', router: 'Router1',
+      q: 'Router1에서 CDP(Cisco Discovery Protocol)를 비활성화한 뒤 저장하십시오.',
+      steps: [EN, CT, S('no cdp run', 'no cdp run', '전역 설정 모드에서 입력합니다. 받아도 메시지가 나오지 않습니다. 다시 켜는 명령은 cdp run입니다.')].concat(SAVE),
+      checks: [chkCdpOff]
     }
   ];
 

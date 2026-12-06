@@ -757,13 +757,13 @@
       notes: ['비밀번호는 대소문자를 구분합니다. 지시대로 대문자로 씁니다.', '시험 프로그램에서는 pas·pa·p 모두 password, lo는 login으로 받습니다.']
     },
     {
-      t: '기타 설정', pre: ['Router1(config-if)#description TO-BRANCH', 'Router2(config)#snmp-server community netmon ro', 'Router3(config)#ip domain-name lab.local', 'Router1(config)#hostname BRANCH1'],
-      notes: ['description은 인터페이스 설정 모드에서 입력합니다(d는 duplex와 겹침).', 'hostname을 바꾸면 프롬프트 이름이 바로 바뀝니다.']
+      t: '기타 설정', pre: ['Router1(config-if)#description TO-BRANCH', 'Router2(config)#snmp-server community netmon ro', 'Router3(config)#ip domain-name lab.local', 'Router1(config)#hostname BRANCH1', 'Router1(config)#no cdp run'],
+      notes: ['description은 인터페이스 설정 모드에서 입력합니다(d는 duplex와 겹침).', 'hostname을 바꾸면 프롬프트 이름이 바로 바뀝니다.', 'no cdp run은 장비 전체의 CDP를 끕니다. 전역 설정 모드에서 입력하고, 받아도 메시지가 나오지 않습니다. show running-config에 no cdp run 줄이 생겼는지 확인합니다.', '실제 IOS는 인터페이스 하나만 끌 때 그 인터페이스의 설정 모드에서 no cdp enable을 씁니다. 협회 연습 프로그램은 이 입력을 ^ 오류로 거부합니다(2026-12-07 확인).']
     },
     {
       t: '시험 프로그램에서 받지 않는 입력', head: ['입력', '결과', '이렇게 입력'],
-      table: [['wr, write memory', '% Unrecognized command', 'copy r s'], ['설정 모드의 en', '% Ambiguous command: "en"', 'end'], ['co r s', '% Ambiguous command: "co"', 'copy r s'], ['i fa0/0', '% Ambiguous command: "i"', 'int fa0/0'], ['sh h · sh pro · sh s · sh i', '^ 오류', 'sh ho · sh proc · sh st · sh int'], ['ip a 주소 마스크', '^ 오류', 'ip add'], ['d (인터페이스 모드)', '% Ambiguous command: "d"', 'des'], ['n (DHCP 모드)', '% Ambiguous command: "n"', 'net'], ['ip def 네트워크', '% Unrecognized command', 'ip default-network'], ['default-router', '% Unrecognized command', '(문제에 나오면 감독관 안내 확인)'], ['do sh run', '% Unrecognized command', 'end 후 sh run'], ['int g0/0 · int s0/0/0', '^ 오류', 'int fa0/0 · int s2/0']],
-      notes: ['협회 실기 연습 프로그램에 직접 입력해 확인한 결과입니다(2026-11-15). 실제 시험 프로그램이 같은지는 확인하지 못했습니다.']
+      table: [['wr, write memory', '% Unrecognized command', 'copy r s'], ['설정 모드의 en', '% Ambiguous command: "en"', 'end'], ['co r s', '% Ambiguous command: "co"', 'copy r s'], ['i fa0/0', '% Ambiguous command: "i"', 'int fa0/0'], ['sh h · sh pro · sh s · sh i', '^ 오류', 'sh ho · sh proc · sh st · sh int'], ['ip a 주소 마스크', '^ 오류', 'ip add'], ['d (인터페이스 모드)', '% Ambiguous command: "d"', 'des'], ['c run (전역 설정 모드)', '% Ambiguous command: "c"', 'cdp run'], ['no cdp enable (인터페이스 모드)', '^ 오류', '(전역 설정 모드의 no cdp run만 받음)'], ['인터페이스 모드에서 no cdp run', '^ 오류', 'exit 후 no cdp run'], ['n (DHCP 모드)', '% Ambiguous command: "n"', 'net'], ['ip def 네트워크', '% Unrecognized command', 'ip default-network'], ['default-router', '% Unrecognized command', '(문제에 나오면 감독관 안내 확인)'], ['do sh run', '% Unrecognized command', 'end 후 sh run'], ['int g0/0 · int s0/0/0', '^ 오류', 'int fa0/0 · int s2/0']],
+      notes: ['협회 실기 연습 프로그램에 직접 입력해 확인한 결과입니다(2026-11-15, CDP는 2026-12-07). 실제 시험 프로그램이 같은지는 확인하지 못했습니다.']
     },
     {
       t: '오류 문구 읽기', head: ['문구', '뜻'],

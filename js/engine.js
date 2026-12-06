@@ -1,8 +1,8 @@
 /* 라우터 명령 연습기 엔진
  * IOS 형식 명령을 해석해 가상 라우터 설정을 바꾸고 출력 줄을 돌려준다.
  * 해석 기준은 두 가지다.
- *  - 시험 방식(icqa: true, 기본값): 협회 실기 연습 프로그램에 명령을 넣어 본 결과(2026-11-15)에 맞춘
- *    동작. 실제 IOS보다 키워드가 적고, 모르는 명령은 「% Unrecognized command」로 답한다.
+ *  - 시험 방식(icqa: true, 기본값): 협회 실기 연습 프로그램에 명령을 넣어 본 결과(2026-11-15, CDP는
+ *    2026-12-07)에 맞춘 동작. 실제 IOS보다 키워드가 적고, 모르는 명령은 「% Unrecognized command」로 답한다.
  *  - Packet Tracer 방식(icqa: false): Cisco Packet Tracer 9.0.0 Router-PT(IOS 12.2)의 「?」 출력과
  *    오류 문구를 옮긴 동작(2026-11-15 실측). 「미실측」 표시 목록은 IOS 일반 목록으로 채웠다.
  * 브라우저(window.RouterEngine)와 Node(require) 양쪽에서 쓴다.
@@ -43,15 +43,15 @@
   var KQ = {
     user: KW.user,
     priv: KW.priv.filter(function (x) { return x !== 'write'; }),
-    show: ['clock', 'history', 'hosts', 'interfaces', 'ip', 'processes', 'protocols', 'running-config', 'sessions', 'startup-config', 'users', 'version'],
-    showUser: ['clock', 'history', 'hosts', 'interfaces', 'ip', 'processes', 'protocols', 'sessions', 'users', 'version'],
+    show: ['cdp', 'clock', 'history', 'hosts', 'interfaces', 'ip', 'processes', 'protocols', 'running-config', 'sessions', 'startup-config', 'users', 'version'],
+    showUser: ['cdp', 'clock', 'history', 'hosts', 'interfaces', 'ip', 'processes', 'protocols', 'sessions', 'users', 'version'],
     showIp: ['route'],
     configure: ['memory', 'network', 'terminal'],
     copySrc: ['flash:', 'ftp:', 'running-config', 'startup-config', 'tftp:'],
     copyDst: ['flash:', 'ftp:', 'startup-config', 'tftp:'],
     copyDstFromStartup: ['flash:', 'ftp:', 'running-config', 'tftp:'],
     write: [],
-    config: ['enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'line', 'no', 'snmp-server'],
+    config: ['cdp', 'config-register', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'line', 'no', 'snmp-server'],
     configIp: ['default-network', 'dhcp', 'domain-name', 'route'],
     ipDhcp: ['excluded-address', 'pool'],
     ifTypes: ['FastEthernet', 'Serial'],
@@ -88,7 +88,7 @@
   function newConfig(hostname, icqa) {
     var names = icqa ? IF_ICQA : IF_PT, ifs = {};
     names.forEach(function (n) {
-      ifs[n] = { ip: null, mask: null, sec: [], shut: true, desc: null, bw: null, clock: icqa && n.indexOf('Serial') === 0 ? 2000000 : null };
+      ifs[n] = { ip: null, mask: null, sec: [], shut: true, desc: null, bw: null, clock: icqa && n.indexOf('Serial') === 0 ? 2000000 : null, cdpOff: false };
     });
     return {
       hostname: hostname || 'Router',
@@ -103,7 +103,8 @@
       domain: null,
       domainLookup: true,
       enableSecret: null,
-      enablePassword: null
+      enablePassword: null,
+      cdpOff: false
     };
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -312,12 +313,14 @@
       var trial = clone({ st: st, out: out });
       trial.st.mode = 'config';
       trial.st.ctx = null;
+      trial.st.viaSub = true;
       try {
         cmdConfig(trial.st, new P(line, trial.st), trial.out);
       } catch (e2) {
         if (e2 instanceof PErr) throw e;
         throw e2;
       }
+      delete trial.st.viaSub;
       for (var k in trial.st) if (Object.prototype.hasOwnProperty.call(trial.st, k)) st[k] = trial.st[k];
       out.length = 0;
       Array.prototype.push.apply(out, trial.out);
@@ -446,8 +449,22 @@
     if (st.icqa) out.push(O(''));
   }
 
+  // no 뒤에 올 수 있는 전역 키워드. 시험 방식에서는 c run이 모호하고 no c run은 통과한다(2026-12-07 확인)
+  function noKw(st) {
+    var skip = ['no', 'do', 'end', 'exit'].concat(st.icqa ? ['config-register'] : []);
+    return K(st).config.filter(function (x) { return skip.indexOf(x) < 0; });
+  }
+
+  // 장비 전체의 CDP: cdp run / no cdp run. 받아도 메시지가 없다
+  function cfgCdp(st, p, on) {
+    p.kw(['run']); p.end();
+    st.cfg.cdpOff = !on;
+  }
+
   function cmdConfig(st, p, out) {
     var k = p.kw(K(st).config), cfg = st.cfg;
+    // 시험 방식: 하위 설정 모드에서 입력한 cdp·config-register는 전역 명령으로 넘어가지 않는다(2026-12-07 확인)
+    if (st.icqa && st.viaSub && (k === 'cdp' || k === 'config-register' || (k === 'no' && !p.done() && matchKw(p.cur().t, noKw(st)).ok === 'cdp'))) throw new PErr('unrec');
     switch (k) {
       case 'hostname': { var h = p.word(); p.end(); cfg.hostname = h; return; }
       case 'interface': {
@@ -478,6 +495,7 @@
         if (e === 'secret') cfg.enableSecret = v; else cfg.enablePassword = v;
         return;
       }
+      case 'cdp': return cfgCdp(st, p, true);
       case 'no': return cfgNo(st, p, out);
       case 'do': {
         var keepMode = st.mode, keepCtx = st.ctx;
@@ -550,8 +568,9 @@
 
   function cfgNo(st, p, out) {
     var cfg = st.cfg;
-    var k = p.kw(K(st).config.filter(function (x) { return ['no', 'do', 'end', 'exit'].indexOf(x) < 0; }));
+    var k = p.kw(noKw(st));
     switch (k) {
+      case 'cdp': return cfgCdp(st, p, false);
       case 'ip': {
         var s = p.kw(K(st).configIp, { unrec: true });
         if (s === 'route') {
@@ -651,6 +670,7 @@
       case 'description': f.desc = p.rest(); return;
       case 'bandwidth': f.bw = p.num(1, 10000000); p.end(); return;
       case 'clock': p.kw(['rate']); f.clock = p.num(300, 8000000); p.end(); return;
+      case 'cdp': p.kw(['enable']); p.end(); f.cdpOff = false; return;
       case 'no': {
         var n2 = p.kw(ifKw(st).filter(function (x) { return x !== 'end' && x !== 'exit' && x !== 'no'; }));
         if (n2 === 'shutdown') { p.end(); return setShut(st, out, false); }
@@ -665,6 +685,7 @@
           return;
         }
         if (n2 === 'bandwidth') { if (!p.done()) p.rest(); f.bw = null; return; }
+        if (n2 === 'cdp') { p.kw(['enable']); p.end(); f.cdpOff = true; return; }
         return unsupported(out, 'no ' + n2);
       }
       case 'exit': p.end(); st.mode = 'config'; st.ctx = null; return;
@@ -762,6 +783,15 @@
       case 'hosts': p.end(); record(st, 'hosts'); return put(renderHosts(st));
       case 'processes': p.optKw(['cpu', 'memory']); p.end(); record(st, 'processes'); return put(renderProcesses());
       case 'history': p.end(); return put(st.history.map(function (h) { return '  ' + h; }));
+      case 'cdp': {
+        if (!p.done()) return unsupported(out, 'show cdp ' + p.rest());
+        var cdp = ['Sending CDP packets every 60 seconds', 'Sending a holdtime value of 180 seconds', 'Sending CDPv2 advertisements is enabled'];
+        // 시험 방식: 머리 줄 없이 세 줄, no cdp run 뒤에도 같은 출력(2026-12-07 확인)
+        if (st.icqa) return put(cdp.map(function (t) { return '    ' + t; }));
+        // Packet Tracer 방식은 IOS 일반 출력(미실측)
+        if (cfg.cdpOff) { out.push(ERR('% CDP is not enabled')); return; }
+        return put(['Global CDP information:'].concat(cdp.map(function (t) { return '    ' + t; })));
+      }
       default: unsupported(out, 'show ' + k);
     }
   }
@@ -811,6 +841,7 @@
       if (n === 'FastEthernet0/0' || n === 'FastEthernet1/0') L.push(' duplex auto', ' speed auto');
       if (f.clock) L.push(' clock rate ' + f.clock);
       if (f.shut) L.push(' shutdown');
+      if (f.cdpOff) L.push(' no cdp enable'); // 줄 위치 미실측
       L.push('!');
     });
     L.push('ip classless');
@@ -818,6 +849,8 @@
     cfg.routes.forEach(function (r) { L.push('ip route ' + r.net + ' ' + r.mask + ' ' + r.hop); });
     L.push('!');
     if (!icqa) L.push('ip flow-export version 9', '!');
+    // 시험 방식: ip classless 구역 다음, snmp-server 줄 앞(2026-12-07 확인). Packet Tracer 방식의 자리는 미실측
+    if (cfg.cdpOff) L.push('no cdp run', '!');
     cfg.snmp.forEach(function (c) { L.push('snmp-server community ' + c.name + ' ' + c.mode); });
     if (cfg.snmp.length) L.push('!');
     ['con 0', 'aux 0'].concat(Object.keys(cfg.lines).filter(function (k) { return k.indexOf('vty') === 0; })).forEach(function (k) {
@@ -997,7 +1030,7 @@
 
   /* ---------- 도움말(?)과 Tab 완성 ---------- */
   function helpMap(st) {
-    var k = K(st), cfgNo = k.config.filter(function (x) { return ['no', 'do', 'end', 'exit'].indexOf(x) < 0; });
+    var k = K(st), cfgNo = noKw(st);
     return {
       user: { '': k.user, 'show': k.showUser },
       priv: {
@@ -1008,9 +1041,11 @@
         '': k.config, 'ip': k.configIp, 'ip dhcp': k.ipDhcp, 'interface': k.ifTypes, 'line': k.line, 'snmp-server': k.snmp,
         'snmp-server community': ['WORD'], 'enable': k.enable, 'ip route': ['A.B.C.D'], 'ip default-network': ['A.B.C.D'],
         'hostname': ['WORD'], 'ip domain-name': ['WORD'], 'ip dhcp pool': ['WORD'], 'ip dhcp excluded-address': ['A.B.C.D'],
-        'line vty': ['<0-15>'], 'line console': ['<0-0>'], 'no': cfgNo, 'no ip': k.configIp
+        'line vty': ['<0-15>'], 'line console': ['<0-0>'], 'no': cfgNo, 'no ip': k.configIp,
+        // 연습 프로그램은 cdp ?에 run을 보여 주고 no cdp ?에는 「% Unrecognized command」로 답한다(false)
+        'cdp': ['run'], 'no cdp': st.icqa ? false : ['run']
       },
-      if: { '': k.iface, 'ip': k.ifaceIp, 'ip address': ['A.B.C.D'], 'no': k.iface, 'no ip': k.ifaceIp, 'description': ['LINE'], 'clock': ['rate'] },
+      if: { '': k.iface, 'ip': k.ifaceIp, 'ip address': ['A.B.C.D'], 'no': k.iface, 'no ip': k.ifaceIp, 'description': ['LINE'], 'clock': ['rate'], 'cdp': ['enable'], 'no cdp': ['enable'] },
       line: { '': k.lineCmd, 'password': ['LINE'], 'login': ['<cr>'], 'no': k.lineCmd },
       // 연습 프로그램의 ? 목록에는 default-router가 보이지만 입력하면 거부된다
       dhcp: { '': st.icqa ? ['default-router', 'dns-server', 'exit', 'network', 'no', 'option'] : k.dhcp, 'network': ['A.B.C.D'], 'default-router': ['A.B.C.D'], 'dns-server': ['A.B.C.D'], 'no': k.dhcp }
@@ -1026,6 +1061,7 @@
     var path = '', minLen = K(st).minLen;
     for (var i = 0; i < words.length; i++) {
       var list = map[path];
+      if (list === false) return { error: 'invalid' };
       if (!list || !isKwList(list) || path === 'interface') return { error: 'deep' };
       var r = matchKw(words[i].t, list.filter(function (x) { return x !== '<cr>'; }), minLen);
       if (r.amb) return { error: 'ambiguous', tok: words[i].t };
@@ -1033,6 +1069,7 @@
       path = path ? path + ' ' + r.ok : r.ok;
     }
     var cur = map[path];
+    if (cur === false) return { error: 'invalid' };
     if (!cur) return { error: 'deep' };
     return { path: path, partial: partial, list: cur };
   }

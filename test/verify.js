@@ -1,7 +1,7 @@
 // 라우터 연습기 대조 시험: node test/verify.js
 // 1) 과제마다 모범 답안(전체 명령·약어)을 시험 방식으로 실행해 채점이 통과하는지, 두 답안의 최종 상태가 같은지
 // 2) 일부러 틀린 답안이 불합격으로 채점되는지
-// 3) 시험 방식: 협회 실기 연습 프로그램에서 확인한 입력별 결과(2026-11-15)와 같은지
+// 3) 시험 방식: 협회 실기 연습 프로그램에서 확인한 입력별 결과(2026-11-15, CDP는 2026-12-07)와 같은지
 // 4) Packet Tracer 방식: Router-PT(IOS 12.2)에서 확인한 문구와 같은지
 'use strict';
 const path = require('path');
@@ -58,6 +58,16 @@ console.log('2. 틀린 답안');
   t = T.byId('basic-en'); st = fresh(t);
   run(st, ['copy r s']);
   ok(!T.grade(t, st).pass, '사용자 모드에서 바로 저장 시도 → 불합격');
+  t = T.byId('etc-cdp'); st = fresh(t);
+  run(st, ['en', 'conf t', 'int fa0/0', 'no cdp enable', 'end', 'copy r s', '']);
+  ok(!T.grade(t, st).pass, '인터페이스 모드에서 no cdp enable → 불합격');
+  st = fresh(t);
+  run(st, ['en', 'conf t', 'no cdp run', 'cdp run', 'end', 'copy r s', '']);
+  ok(!T.grade(t, st).pass, 'no cdp run 뒤 cdp run → 불합격');
+  st = fresh(t);
+  run(st, ['en', 'conf t', 'no cdp run', 'end']);
+  const gc = T.grade(t, st);
+  ok(!gc.pass && gc.items[0].run && !gc.items[0].saved, 'no cdp run 뒤 저장 안 함 → 실행 설정만 맞고 불합격');
 })();
 
 console.log('3. 시험 방식(협회 연습 프로그램 확인 결과)');
@@ -103,7 +113,17 @@ console.log('3. 시험 방식(협회 연습 프로그램 확인 결과)');
     [['en', 'sh i'], "% Invalid input detected at '^' marker."],
     [['en', 'sh ip int br'], "% Invalid input detected at '^' marker."],
     [['en', 'sh int fa0/0'], "% Invalid input detected at '^' marker."],
-    [['en', 'conf t', 'snmp com ab ro'], '%SNMP-5-WARMSTART: SNMP agent on host Router is undergoing a warm start']
+    [['en', 'conf t', 'snmp com ab ro'], '%SNMP-5-WARMSTART: SNMP agent on host Router is undergoing a warm start'],
+    // CDP(2026-12-07)
+    [['en', 'conf t', 'c run'], '% Ambiguous command: "c"'],
+    [['en', 'conf t', 'cdp'], '% Incomplete command.'],
+    [['en', 'conf t', 'no cdp'], '% Incomplete command.'],
+    [['en', 'conf t', 'int fa0/0', 'cdp run'], '% Unrecognized command'],
+    [['en', 'conf t', 'int fa0/0', 'no cdp enable'], "% Invalid input detected at '^' marker."],
+    [['en', 'conf t', 'int fa0/0', 'no cdp run'], "% Invalid input detected at '^' marker."],
+    [['en', 'conf t', 'int fa0/0', 'conf t'], '% Unrecognized command'],
+    [['en', 'sh c'], "% Invalid input detected at '^' marker."],
+    [['en', 'sh cd'], '    Sending CDP packets every 60 seconds']
   ];
   C.forEach(([lines, want]) => {
     const st = E.create({});
@@ -125,7 +145,8 @@ console.log('3. 시험 방식(협회 연습 프로그램 확인 결과)');
     ['en', 'conf t', 'line vty 0 4', 'p PW1'], ['en', 'conf t', 'line vty 0 4', 'pa PW2'], ['en', 'conf t', 'line con 0', 'lo'],
     ['en', 'conf t', 'ip dhcp pool T', 'd 8.8.8.8'], ['en', 'conf t', 'ip dhcp pool T', 'dn 8.8.8.8'], ['en', 'conf t', 'ip dhcp pool T', 'ne 3.0.0.0 255.0.0.0'],
     ['en', 'sh ip r'], ['en', 'sh ho'], ['en', 'sh us'], ['en', 'sh proc'], ['en', 'sh int'], ['en', 'sh r'], ['en', 'sh st'], ['en', 'sh u'], ['en', 'sh v'],
-    ['en', 'conf t', 'int fa0/0', 'ip add 3.3.3.3 255.0.255.0'], ['en', 'conf t', 'ip route 10.1.0.0 255.0.0.0 1.1.1.2']
+    ['en', 'conf t', 'int fa0/0', 'ip add 3.3.3.3 255.0.255.0'], ['en', 'conf t', 'ip route 10.1.0.0 255.0.0.0 1.1.1.2'],
+    ['en', 'conf t', 'no cdp run'], ['en', 'conf t', 'cdp run'], ['en', 'conf t', 'cdp r'], ['en', 'conf t', 'no cd r'], ['en', 'conf t', 'no c run'], ['en', 'sh cdp']
   ];
   A.forEach(lines => {
     const st = E.create({});
@@ -164,6 +185,29 @@ console.log('3. 시험 방식(협회 연습 프로그램 확인 결과)');
   st = E.create({});
   run(st, ['en', 'copy run start']);
   ok(texts(E.exec(st, '')).join('') === 'Building configuration...[OK]', 'copy run start도 저장(안내문상 사용 금지 안내 표시)');
+  // CDP(2026-12-07): 메시지 없음, running-config의 ip classless 구역 다음·snmp-server 앞, 저장 설정에도 남음
+  st = E.create({});
+  run(st, ['en', 'conf t', 'snmp com ab ro']);
+  ok(E.exec(st, 'no cdp run').length === 0 && st.cfg.cdpOff === true, 'no cdp run: 출력 없음');
+  rc = E.renderRun(st);
+  const iCl = rc.indexOf('ip classless'), iCdp = rc.indexOf('no cdp run');
+  ok(rc[iCl + 1] === '!' && iCdp === iCl + 2 && rc[iCdp + 1] === '!' && rc.indexOf('snmp-server community ab RO') > iCdp, 'running-config: ip classless → ! → no cdp run → … → snmp-server');
+  ok(texts(E.exec(st, 'int fa0/0')).length === 0 && texts(E.exec(st, 'no cdp enable')).length === 2 && st.mode === 'if' && !st.cfg.ifs['FastEthernet0/0'].cdpOff, '인터페이스 모드 no cdp enable 거부, 모드 그대로');
+  const ce = E.exec(st, 'no cdp enable')[0].text;
+  ok(ce.indexOf('^') === 'Router(config-if)#no '.length, '^ 위치는 cdp 아래');
+  run(st, ['cdp run', 'no cdp run', 'conf t']);
+  ok(st.mode === 'if' && st.cfg.cdpOff === true && !st.viaSub, '인터페이스 모드의 cdp run·no cdp run·conf t는 전역으로 넘어가지 않음');
+  run(st, ['end', 'copy r s', '']);
+  ok(st.startup && st.startup.cdpOff === true && texts(run(st, ['sh st'])).indexOf('no cdp run') >= 0, '저장 설정에 no cdp run');
+  ok(texts(run(st, ['sh cdp'])).join('|') === '    Sending CDP packets every 60 seconds|    Sending a holdtime value of 180 seconds|    Sending CDPv2 advertisements is enabled', 'show cdp 세 줄(비활성화 뒤에도 같음)');
+  run(st, ['conf t', 'cdp run']);
+  ok(st.cfg.cdpOff === false && E.renderRun(st).indexOf('no cdp run') < 0, 'cdp run → no cdp run 줄 사라짐');
+  ok(texts(E.help(st, 'c')).join() === 'cdp  config-register', '전역 설정 c? → cdp  config-register');
+  ok(texts(E.help(st, 'cdp ')).join() === '  run', 'cdp ? → run');
+  ok(texts(E.help(st, 'no cdp ')).join() === '% Unrecognized command', 'no cdp ? → Unrecognized');
+  run(st, ['int fa0/0']);
+  ok(texts(E.help(st, 'cdp ')).join() === '% Unrecognized command', '인터페이스 모드 cdp ? → Unrecognized');
+  ok(texts(run(st, ['int s2/0'])).length === 0 && st.ctx === 'Serial2/0', '인터페이스 모드에서 다른 인터페이스로 이동');
 })();
 
 console.log('4. Packet Tracer 방식(Router-PT 확인 결과)');
@@ -208,6 +252,14 @@ console.log('4. Packet Tracer 방식(Router-PT 확인 결과)');
   ok(s3.mode === 'config' && s3.cfg.routes.length === 1, '인터페이스 모드에서 ip route → 전역 모드');
   E.ctrlZ(s3);
   ok(s3.mode === 'priv', 'Ctrl+Z → 특권 모드');
+  // CDP: IOS 일반 동작(미실측). 전역 no cdp run, 인터페이스 no cdp enable
+  const s5 = E.create({ icqa: false });
+  o = texts(run(s5, ['en', 'conf t', 'no cdp run', 'int fa0/0', 'no cdp enable', 'end', 'show cdp']));
+  const rc5 = E.renderRun(s5), i5 = rc5.indexOf('interface FastEthernet0/0');
+  ok(s5.cfg.cdpOff && s5.cfg.ifs['FastEthernet0/0'].cdpOff && rc5.indexOf('no cdp run') > 0 && rc5.indexOf(' no cdp enable') > i5 && rc5.indexOf(' no cdp enable') < rc5.indexOf('interface FastEthernet1/0'), 'Packet Tracer 방식: no cdp run·no cdp enable 반영');
+  ok(o.indexOf('% CDP is not enabled') >= 0, 'Packet Tracer 방식: 비활성화 뒤 show cdp');
+  o = texts(run(s5, ['conf t', 'cdp run', 'int fa0/0', 'cdp enable', 'end', 'show cdp']));
+  ok(!s5.cfg.cdpOff && !s5.cfg.ifs['FastEthernet0/0'].cdpOff && o.indexOf('Global CDP information:') >= 0, 'Packet Tracer 방식: cdp run·cdp enable로 복구');
   // 기본 경로(ip route 0.0.0.0 0.0.0.0)는 실제 IOS·Router-PT처럼 후보(S*)이자 Gateway of last resort
   const DEF = ['en', 'conf t', 'int s2/0', 'ip add 10.0.0.1 255.255.255.252', 'no sh', 'exit'];
   o = one(DEF.concat(['ip route 0.0.0.0 0.0.0.0 10.0.0.2', 'ip route 172.16.0.0 255.255.0.0 10.0.0.2', 'end', 'sh ip ro']));
